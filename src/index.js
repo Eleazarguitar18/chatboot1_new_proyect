@@ -1,44 +1,22 @@
-import makeWASocket, {
-    useMultiFileAuthState,
-    DisconnectReason
-} from '@whiskeysockets/baileys'
-import qrcode from 'qrcode-terminal'
+import express from 'express'
+import { initWhatsAppSocket } from './config/whatsapp-socket.js'
 
-async function conectarWhatsapp() {
-    const { state, saveCreds } = await useMultiFileAuthState('auth_info_baileys')
-    const sock = makeWASocket({ auth: state })
+// Importación de las rutas de cada módulo
+import messagesRoutes from './modules/messages/messages.routes.js'
+import whatsappRoutes from './modules/whatsapp/whatsapp.routes.js'
 
-    // Guarda credenciales
-    sock.ev.on('creds.update', saveCreds)
+const app = express()
+const PORT = process.env.PORT || 3000
 
-    // Evento de conexión
-    sock.ev.on('connection.update', (update) => {
-        const { connection, lastDisconnect, qr } = update
+app.use(express.json())
 
-        if (qr) {
-            console.log('\n ESCANEA ESTE QR CON WHATSAPP:\n')
-            qrcode.generate(qr, { small: true })
-        }
+// Registro ordenado de módulos (Igual que los prefijos de controladores en Nest)
+app.use('/api/messages', messagesRoutes)
+app.use('/api/whatsapp', whatsappRoutes)
 
-        if (connection === 'close') {
-            const shouldReconnect =
-                lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut
-            console.log(' Conexión cerrada, reconectando:', shouldReconnect)
-
-            if (shouldReconnect) {
-                setTimeout(() => conectarWhatsapp(), 5000)
-            }
-        }
-
-        if (connection === 'open') {
-            console.log(' Conexión establecida')
-        }
-    })
-    //evento para recibir mensajes
-    sock.ev.on('messages.upsert', async function (event) {
-        console.log(event.requestId);
-
-    })
-}
-
-conectarWhatsapp()
+app.listen(PORT, () => {
+    console.log(`🚀 Servidor de Arquitectura Modular corriendo en http://localhost:${PORT}`)
+    
+    // Arranca el socket de fondo de forma limpia
+    initWhatsAppSocket().catch(err => console.error('Error crítico al iniciar Socket:', err))
+})
